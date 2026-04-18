@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>知乎舆情分析 Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts-wordcloud@2/dist/echarts-wordcloud.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+  background: #f0f2f5; color: #333; line-height: 1.6;
+}
+header {
+  background: #1a1a2e; color: #fff; padding: 16px 24px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+header h1 { font-size: 20px; font-weight: 600; }
+header select {
+  padding: 6px 12px; border-radius: 6px; border: 1px solid #444;
+  background: #16213e; color: #fff; font-size: 14px; max-width: 400px;
+}
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.question-title {
+  font-size: 22px; font-weight: 600; margin-bottom: 20px;
+  padding: 16px 20px; background: #fff; border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+.kpi-card {
+  background: #fff; border-radius: 8px; padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 4px solid #1976D2;
+}
+.kpi-card.green { border-left-color: #4CAF50; }
+.kpi-card.red { border-left-color: #F44336; }
+.kpi-card.blue { border-left-color: #1976D2; }
+.kpi-card.grey { border-left-color: #9E9E9E; }
+.kpi-value { font-size: 32px; font-weight: 700; }
+.kpi-label { font-size: 13px; color: #888; margin-top: 4px; }
+.chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-card {
+  background: #fff; border-radius: 8px; padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.chart-card h3 { font-size: 15px; color: #555; margin-bottom: 12px; }
+.chart-container { width: 100%; height: 300px; }
+.section-title {
+  font-size: 16px; font-weight: 600; margin: 24px 0 12px; color: #555;
+}
+.summary-row {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 20px;
+}
+.summary-col {
+  background: #fff; border-radius: 8px; padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-top: 3px solid #9E9E9E;
+}
+.summary-col.pos-col { border-top-color: #4CAF50; }
+.summary-col.neg-col { border-top-color: #F44336; }
+.summary-col.neu-col { border-top-color: #9E9E9E; }
+.summary-col h4 { font-size: 14px; color: #555; margin-bottom: 10px; }
+.summary-col ul { list-style: none; padding: 0; }
+.summary-col li {
+  font-size: 13px; color: #666; line-height: 1.7; padding: 6px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.summary-col li:last-child { border-bottom: none; }
+.top-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.top-column h3 { font-size: 15px; color: #555; margin-bottom: 10px; }
+.answer-card {
+  background: #fff; border-radius: 8px; padding: 14px 16px; margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); border-left: 4px solid #9E9E9E;
+}
+.answer-card.positive { border-left-color: #4CAF50; }
+.answer-card.negative { border-left-color: #F44336; }
+.answer-card .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.answer-card .author { font-weight: 600; font-size: 14px; }
+.answer-card .badge {
+  display: inline-block; padding: 2px 8px; border-radius: 10px;
+  font-size: 12px; color: #fff;
+}
+.badge.pos { background: #4CAF50; }
+.badge.neg { background: #F44336; }
+.badge.neu { background: #9E9E9E; }
+.answer-card .meta { font-size: 12px; color: #999; margin-bottom: 4px; }
+.answer-card .key-points {
+  list-style: none; padding: 0; margin: 6px 0;
+}
+.answer-card .key-points li {
+  font-size: 13px; color: #555; line-height: 1.7; padding: 3px 0 3px 12px;
+  border-left: 2px solid #ddd; margin-bottom: 4px;
+}
+.answer-card .excerpt { font-size: 13px; color: #666; cursor: pointer; }
+.answer-card .full-content {
+  display: none; font-size: 13px; color: #555; line-height: 1.8;
+  max-height: 300px; overflow-y: auto; margin-top: 8px; padding: 10px;
+  background: #f9f9f9; border-radius: 6px;
+}
+.answer-card .full-content.open { display: block; }
+
+table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+th {
+  background: #fafafa; padding: 10px 14px; text-align: left; font-size: 13px;
+  color: #888; cursor: pointer; user-select: none; border-bottom: 1px solid #eee;
+}
+th:hover { background: #f0f0f0; }
+th .sort-arrow { margin-left: 4px; font-size: 10px; }
+td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid #f5f5f5; }
+tr:hover { background: #fafbfc; }
+tr.expandable { cursor: pointer; }
+tr.detail-row td { padding: 12px 20px; background: #fafbfc; }
+.detail-content { max-height: 200px; overflow-y: auto; font-size: 13px; line-height: 1.8; color: #555; margin-bottom: 10px; }
+.detail-comments { font-size: 12px; color: #777; }
+.detail-comments .comment-item { margin: 6px 0; padding-left: 10px; border-left: 2px solid #ddd; }
+.sentiment-bar {
+  display: inline-block; width: 60px; height: 6px; border-radius: 3px;
+  background: #eee; overflow: hidden; vertical-align: middle; margin-left: 6px;
+}
+.sentiment-bar-fill { height: 100%; border-radius: 3px; }
+.loading { text-align: center; padding: 60px; color: #999; font-size: 16px; }
+.input-bar {
+  background: #16213e; padding: 12px 24px; display: flex; gap: 10px; align-items: center;
+}
+.input-bar input {
+  flex: 1; padding: 8px 14px; border-radius: 6px; border: 1px solid #444;
+  background: #0f3460; color: #fff; font-size: 14px;
+}
+.input-bar input::placeholder { color: #888; }
+.input-bar button {
+  padding: 8px 20px; border-radius: 6px; border: none; cursor: pointer;
+  font-size: 14px; font-weight: 600; background: #4CAF50; color: #fff;
+}
+.input-bar button:hover { background: #43A047; }
+.input-bar button:disabled { background: #666; cursor: not-allowed; }
+.progress-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  z-index: 1000; justify-content: center; align-items: center;
+}
+.progress-overlay.active { display: flex; }
+.progress-box {
+  background: #fff; border-radius: 12px; padding: 40px; max-width: 480px; width: 90%;
+  text-align: center; box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+}
+.progress-box h3 { margin-bottom: 16px; font-size: 18px; }
+.progress-spinner {
+  display: inline-block; width: 36px; height: 36px; border: 4px solid #eee;
+  border-top-color: #1976D2; border-radius: 50%; animation: spin 0.8s linear infinite;
+  margin-bottom: 16px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.progress-log {
+  text-align: left; font-size: 13px; color: #666; margin-top: 12px;
+  max-height: 150px; overflow-y: auto; padding: 8px; background: #f9f9f9;
+  border-radius: 6px; font-family: monospace;
+}
+.progress-log div { padding: 2px 0; }
+.progress-error { color: #F44336; font-weight: 600; }
+@media (max-width: 768px) {
+  .kpi-row { grid-template-columns: repeat(2, 1fr); }
+  .chart-row, .top-row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>知乎舆情分析</h1>
+  <select id="questionSelect"><option>Loading...</option></select>
+</header>
+
+<div class="input-bar">
+  <input type="text" id="urlInput" placeholder="输入知乎问题链接 Paste Zhihu question URL, e.g. https://www.zhihu.com/question/..." />
+  <button id="runBtn" onclick="runPipeline()">分析 Analyze</button>
+</div>
+
+<div class="progress-overlay" id="progressOverlay">
+  <div class="progress-box">
+    <div class="progress-spinner" id="progressSpinner"></div>
+    <h3 id="progressTitle">正在处理 Processing...</h3>
+    <div class="progress-log" id="progressLog"></div>
+  </div>
+</div>
+
+<div class="container">
+  <div id="questionTitle" class="question-title">Loading...</div>
+  <div id="kpiRow" class="kpi-row"></div>
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>回答情感分布 Answer Sentiment</h3>
+      <div id="answerDonut" class="chart-container"></div>
+    </div>
+    <div class="chart-card">
+      <h3>评论情感分布 Comment Sentiment</h3>
+      <div id="commentDonut" class="chart-container"></div>
+    </div>
+  </div>
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>投票数 vs 情感 Votes vs Sentiment</h3>
+      <div id="scatterPlot" class="chart-container"></div>
+    </div>
+    <div class="chart-card">
+      <h3>不同投票区间的情感 Sentiment by Vote Range</h3>
+      <div id="voteupBar" class="chart-container"></div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card" style="grid-column: span 2">
+      <h3>热词云 Word Cloud</h3>
+      <div id="wordCloud" class="chart-container" style="height:350px"></div>
+    </div>
+  </div>
+
+  <h3 class="section-title">观点摘要 Opinion Summary</h3>
+  <div class="summary-row" id="summaryRow"></div>
+
+  <div class="top-row">
+    <div class="top-column" id="topPositive">
+      <h3>最积极的回答 Most Positive</h3>
+    </div>
+    <div class="top-column" id="topNegative">
+      <h3>最消极的回答 Most Negative</h3>
+    </div>
+  </div>
+
+  <h3 class="section-title">全部回答 All Answers</h3>
+  <table id="answerTable">
+    <thead>
+      <tr>
+        <th data-key="author_name">作者 Author</th>
+        <th data-key="voteup_count" data-type="num">赞同 Votes <span class="sort-arrow"></span></th>
+        <th data-key="label">情感 Sentiment</th>
+        <th data-key="positive_prob" data-type="num">积极 Pos% <span class="sort-arrow"></span></th>
+        <th data-key="neutral_prob" data-type="num">中立 Neu% <span class="sort-arrow"></span></th>
+        <th data-key="negative_prob" data-type="num">消极 Neg% <span class="sort-arrow"></span></th>
+        <th data-key="comment_count" data-type="num">评论 Comments <span class="sort-arrow"></span></th>
+        <th data-key="created_time" data-type="num">时间 Time <span class="sort-arrow"></span></th>
+      </tr>
+    </thead>
+    <tbody id="answerTableBody"></tbody>
+  </table>
+</div>
+
+<script>
+const COLORS = { positive: '#4CAF50', negative: '#F44336', neutral: '#9E9E9E' };
+let charts = [];
+let currentData = null;
+let sortState = { key: 'voteup_count', dir: -1 };
+
+function escape_html(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// --- Init ---
+async function init() {
+  const select = document.getElementById('questionSelect');
+  const titleEl = document.getElementById('questionTitle');
+  let analyses;
+  try {
+    const resp = await fetch('/api/analyses');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    analyses = await resp.json();
+  } catch (e) {
+    select.innerHTML = '<option>Error loading analyses</option>';
+    titleEl.textContent = 'Failed to load analyses: ' + e.message;
+    return;
+  }
+  select.innerHTML = analyses.map(a =>
+    `<option value="${escape_html(a.question_id)}">${escape_html(a.question_title)} (${a.answer_count} answers)</option>`
+  ).join('');
+  select.addEventListener('change', () => {
+    const qid = select.value;
+    window.location.hash = '/question/' + qid;
+    loadAnalysis(qid);
+  });
+
+  // Check URL hash for a specific question
+  const hashQid = getQidFromHash();
+  if (hashQid && analyses.some(a => a.question_id === hashQid)) {
+    select.value = hashQid;
+    loadAnalysis(hashQid);
+  } else if (analyses.length) {
+    const firstQid = analyses[0].question_id;
+    window.location.hash = '/question/' + firstQid;
+    loadAnalysis(firstQid);
+  }
+}
+
+function getQidFromHash() {
+  const m = window.location.hash.match(/\/question\/(\d+)/);
+  return m ? m[1] : null;
+}
+
+// Navigate when hash changes (back/forward buttons)
+window.addEventListener('hashchange', () => {
+  const qid = getQidFromHash();
+  if (qid && currentData && currentData.question_id !== qid) {
+    const select = document.getElementById('questionSelect');
+    select.value = qid;
+    loadAnalysis(qid);
+  }
+});
+
+async function loadAnalysis(qid) {
+  // Dispose existing ECharts instances before re-rendering to avoid leaks
+  charts.forEach(c => c.dispose());
+  charts = [];
+  const titleEl = document.getElementById('questionTitle');
+  try {
+    const resp = await fetch(`/api/analysis/${encodeURIComponent(qid)}`);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    currentData = await resp.json();
+  } catch (e) {
+    titleEl.textContent = 'Failed to load analysis: ' + e.message;
+    return;
+  }
+  render(currentData);
+}
+
+// --- Run Full Pipeline ---
+async function runPipeline() {
+  const url = document.getElementById('urlInput').value.trim();
+  if (!/^https?:\/\/(www\.)?zhihu\.com\/question\/\d+/.test(url)) {
+    alert('Please enter a valid Zhihu question URL');
+    return;
+  }
+  const btn = document.getElementById('runBtn');
+  const overlay = document.getElementById('progressOverlay');
+  const log = document.getElementById('progressLog');
+  const title = document.getElementById('progressTitle');
+  const spinner = document.getElementById('progressSpinner');
+
+  btn.disabled = true;
+  log.innerHTML = '';
+  title.textContent = '正在处理 Processing...';
+  spinner.style.display = 'inline-block';
+  overlay.classList.add('active');
+
+  function addLog(msg, isError) {
+    const div = document.createElement('div');
+    div.textContent = msg;
+    if (isError) div.className = 'progress-error';
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  try {
+    const resp = await fetch('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+    });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let questionId = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      // Parse SSE messages from buffer
+      const parts = buffer.split('\n\n');
+      buffer = parts.pop(); // keep incomplete chunk
+      for (const part of parts) {
+        const lines = part.split('\n');
+        let event = '', data = '';
+        for (const line of lines) {
+          if (line.startsWith('event: ')) event = line.slice(7);
+          if (line.startsWith('data: ')) { try { data = JSON.parse(line.slice(6)); } catch(e) { data = line.slice(6); } }
+        }
+        if (event === 'progress') addLog(data);
+        if (event === 'error') {
+          addLog(data, true);
+          spinner.style.display = 'none';
+          title.textContent = '出错了 Error (click to close)';
+          overlay.onclick = () => { overlay.classList.remove('active'); overlay.onclick = null; };
+        }
+        if (event === 'done') questionId = data;
+      }
+    }
+
+    if (questionId) {
+      addLog('Loading dashboard...');
+      // Refresh analyses list and select the new one
+      const analyses = await (await fetch('/api/analyses')).json();
+      const select = document.getElementById('questionSelect');
+      select.innerHTML = analyses.map(a =>
+        `<option value="${escape_html(a.question_id)}" ${a.question_id === questionId ? 'selected' : ''}>${escape_html(a.question_title)} (${a.answer_count} answers)</option>`
+      ).join('');
+      window.location.hash = '/question/' + questionId;
+      await loadAnalysis(questionId);
+      overlay.classList.remove('active');
+    }
+  } catch (e) {
+    addLog('Connection error: ' + e.message, true);
+    spinner.style.display = 'none';
+    title.textContent = '出错了 Error';
+  }
+  btn.disabled = false;
+}
+
+function render(data) {
+  document.getElementById('questionTitle').textContent = data.question_title;
+  renderKPIs(data.summary, data.answer_count);
+  renderDonuts(data.summary);
+  renderScatter(data.answers, data.question_id);
+  renderVoteupBar(data.summary);
+  renderWordCloud(data.summary);
+  renderSummary(data.summary);
+  renderTopAnswers(data.summary, data.answers, data.question_id);
+  renderTable(data.answers, data.question_id);
+}
+
+// --- KPI Cards ---
+function renderKPIs(summary, answerCount) {
+  const totalComments = summary.comment_sentiment_distribution.positive +
+    summary.comment_sentiment_distribution.negative +
+    summary.comment_sentiment_distribution.neutral;
+  const d = summary.answer_sentiment_distribution;
+  const dominant = d.positive >= d.negative && d.positive >= d.neutral ? 'green'
+    : d.negative >= d.positive && d.negative >= d.neutral ? 'red' : 'grey';
+  const cards = [
+    { value: answerCount, label: '回答总数 Total Answers', cls: 'blue' },
+    { value: (summary.weighted_answer_positive_prob * 100).toFixed(1) + '%', label: '加权积极度 Weighted Positive (by votes)', cls: dominant },
+    { value: (summary.avg_answer_positive_prob * 100).toFixed(1) + '%', label: '平均积极度 Avg Positive (unweighted)', cls: dominant },
+    { value: totalComments, label: '评论总数 Total Comments', cls: 'blue' },
+  ];
+  document.getElementById('kpiRow').innerHTML = cards.map(c =>
+    `<div class="kpi-card ${c.cls}"><div class="kpi-value">${escape_html(c.value)}</div><div class="kpi-label">${c.label}</div></div>`
+  ).join('');
+}
+
+// --- Donut Charts ---
+function renderDonuts(summary) {
+  renderDonut('answerDonut', summary.answer_sentiment_distribution, 'Answers');
+  renderDonut('commentDonut', summary.comment_sentiment_distribution, 'Comments');
+}
+
+function renderDonut(elId, dist, title) {
+  const el = document.getElementById(elId);
+  const chart = echarts.init(el);
+  charts.push(chart);
+  const total = dist.positive + dist.negative + dist.neutral;
+  chart.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+    legend: { bottom: 0, textStyle: { fontSize: 12 } },
+    series: [{
+      type: 'pie', radius: ['42%', '70%'],
+      label: { show: true, formatter: '{d}%', fontSize: 12 },
+      emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
+      data: [
+        { value: dist.positive, name: '积极 Positive', itemStyle: { color: COLORS.positive } },
+        { value: dist.neutral, name: '中立 Neutral', itemStyle: { color: COLORS.neutral } },
+        { value: dist.negative, name: '消极 Negative', itemStyle: { color: COLORS.negative } },
+      ]
+    }]
+  });
+}
+
+// --- Scatter Plot ---
+function renderScatter(answers, qid) {
+  const el = document.getElementById('scatterPlot');
+  const chart = echarts.init(el);
+  charts.push(chart);
+  const data = answers.filter(a => a.sentiment).map(a => ({
+    value: [Math.max(a.voteup_count, 1), a.sentiment.positive_prob],
+    itemStyle: { color: COLORS[a.sentiment.label] },
+    symbolSize: Math.max(6, Math.min(30, 6 + a.comment_count * 1.5)),
+    author: a.author_name, votes: a.voteup_count, comments: a.comment_count,
+    excerpt: (a.content_cleaned || '').substring(0, 60),
+    label: a.sentiment.label, aid: a.id
+  }));
+  chart.setOption({
+    tooltip: {
+      formatter: p => {
+        const d = p.data;
+        return `<b>${escape_html(d.author)}</b><br/>赞同: ${d.votes} | 评论: ${d.comments}<br/>情感: ${escape_html(d.label)} (${(d.value[1]*100).toFixed(1)}%)<br/><span style="color:#999">${escape_html(d.excerpt)}...</span>`;
+      }
+    },
+    xAxis: { type: 'log', name: '赞同数 Votes', min: 1, nameLocation: 'center', nameGap: 28, nameTextStyle: { fontSize: 12 } },
+    yAxis: { type: 'value', name: '积极概率 Positive Prob', min: 0, max: 1, nameLocation: 'center', nameGap: 40, nameTextStyle: { fontSize: 12 } },
+    series: [{ type: 'scatter', data: data }],
+    grid: { left: 60, right: 20, top: 16, bottom: 48 }
+  });
+}
+
+// --- Voteup Range Bar ---
+function renderVoteupBar(summary) {
+  const el = document.getElementById('voteupBar');
+  const chart = echarts.init(el);
+  charts.push(chart);
+  const ranges = summary.sentiment_by_voteup_range;
+  const cats = Object.keys(ranges);
+  const vals = cats.map(k => ranges[k] !== null ? ranges[k] : 0);
+  chart.setOption({
+    tooltip: { formatter: p => `${p.name}: ${(p.value*100).toFixed(1)}%` },
+    xAxis: { type: 'category', data: cats.map(c => c + ' votes'), name: '投票区间 Vote Range', nameLocation: 'center', nameGap: 28, axisLabel: { fontSize: 12 } },
+    yAxis: { type: 'value', name: '平均积极概率 Avg Positive Prob', min: 0, max: 1, nameLocation: 'center', nameGap: 40, nameTextStyle: { fontSize: 12 } },
+    series: [{
+      type: 'bar', data: vals.map(v => ({
+        value: v,
+        itemStyle: { color: v > 0.4 ? COLORS.positive : v > 0.3 ? COLORS.neutral : COLORS.negative, borderRadius: [4,4,0,0] }
+      })),
+      barWidth: '40%',
+      label: { show: true, position: 'top', formatter: p => (p.value*100).toFixed(1)+'%', fontSize: 12 },
+      markLine: { symbol: 'none', data: [{ yAxis: summary.avg_answer_positive_prob, label: { position: 'insideStartTop', formatter: 'avg: ' + (summary.avg_answer_positive_prob*100).toFixed(1) + '%', fontSize: 11, color: '#666' }, lineStyle: { type: 'dashed', color: '#999' } }] }
+    }],
+    grid: { left: 60, right: 24, top: 24, bottom: 48 }
+  });
+}
+
+// --- Word Cloud ---
+function renderWordCloud(summary) {
+  const words = summary.word_frequencies;
+  if (!words || !words.length) return;
+  const el = document.getElementById('wordCloud');
+  const chart = echarts.init(el);
+  charts.push(chart);
+  const maxVal = words[0].value;
+  chart.setOption({
+    tooltip: { formatter: p => `${p.name}: ${p.value}` },
+    series: [{
+      type: 'wordCloud',
+      shape: 'circle',
+      gridSize: 8,
+      sizeRange: [14, 56],
+      rotationRange: [-45, 45],
+      rotationStep: 15,
+      textStyle: {
+        fontFamily: '"PingFang SC", "Microsoft YaHei", sans-serif',
+        color: function() {
+          const colors = ['#4CAF50', '#F44336', '#1976D2', '#FF9800', '#9C27B0', '#009688', '#E91E63', '#3F51B5'];
+          return colors[Math.floor(Math.random() * colors.length)];
+        }
+      },
+      emphasis: { textStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.3)' } },
+      data: words
+    }]
+  });
+}
+
+// --- Text Summary ---
+function renderSummary(summary) {
+  const ts = summary.text_summary;
+  if (!ts) return;
+  const groups = [
+    { key: 'positive', title: '积极观点 Positive Views', cls: 'pos-col' },
+    { key: 'neutral', title: '中立观点 Neutral Views', cls: 'neu-col' },
+    { key: 'negative', title: '消极观点 Negative Views', cls: 'neg-col' },
+  ];
+  document.getElementById('summaryRow').innerHTML = groups.map(g => {
+    const content = ts[g.key] || [];
+    const items = typeof content === 'string'
+      ? `<li>${escape_html(content)}</li>`
+      : content.map(s => `<li>${escape_html(s)}</li>`).join('');
+    return `<div class="summary-col ${g.cls}"><h4>${g.title}</h4><ul>${items || '<li style="color:#ccc">No data</li>'}</ul></div>`;
+  }).join('');
+}
+
+// --- Top Answer Cards ---
+function renderTopAnswers(summary, answers, qid) {
+  const answerMap = {};
+  answers.forEach(a => answerMap[a.id] = a);
+
+  function renderCards(containerId, items, cls) {
+    const el = document.getElementById(containerId);
+    const cardsHtml = items.map(item => {
+      const full = answerMap[item.id] || {};
+      const url = `https://www.zhihu.com/question/${encodeURIComponent(qid)}/answer/${encodeURIComponent(item.id)}`;
+      const prob = cls === 'positive' ? item.positive_prob : item.negative_prob;
+      const badgeCls = cls === 'positive' ? 'pos' : 'neg';
+      const badgeLabel = cls === 'positive' ? '积极' : '消极';
+      const kp = item.key_points || [];
+      const keyPoints = typeof kp === 'string'
+        ? `<li>${escape_html(kp)}</li>`
+        : kp.map(s => `<li>${escape_html(s)}</li>`).join('');
+      const fullText = escape_html(full.content_cleaned || '');
+      return `<div class="answer-card ${cls}">
+        <div class="card-header">
+          <span class="author">${escape_html(item.author)}</span>
+          <span class="badge ${badgeCls}">${badgeLabel} ${(prob*100).toFixed(1)}%</span>
+        </div>
+        <div class="meta">赞同 ${item.voteup_count} | <a href="${escape_html(url)}" target="_blank" rel="noopener noreferrer" style="color:#1976D2">查看原文</a></div>
+        <ul class="key-points">${keyPoints || '<li style="color:#ccc">No summary</li>'}</ul>
+        <div class="excerpt" onclick="this.style.display='none';this.nextElementSibling.classList.add('open')"><span style="color:#1976D2;font-size:12px;cursor:pointer">展开全文 Show full text</span></div>
+        <div class="full-content" onclick="this.classList.remove('open');this.previousElementSibling.style.display=''">${fullText}</div>
+      </div>`;
+    }).join('');
+    // Keep the h3, append cards
+    el.querySelector('h3').insertAdjacentHTML('afterend', cardsHtml.length ? cardsHtml : '<div style="color:#999;padding:10px">No data</div>');
+  }
+
+  // Clear old cards (keep h3)
+  ['topPositive', 'topNegative'].forEach(id => {
+    const el = document.getElementById(id);
+    while (el.children.length > 1) el.removeChild(el.lastChild);
+  });
+  renderCards('topPositive', summary.most_positive_answers || [], 'positive');
+  renderCards('topNegative', summary.most_negative_answers || [], 'negative');
+}
+
+// --- Answer Table ---
+function renderTable(answers, qid) {
+  const tbody = document.getElementById('answerTableBody');
+  const rows = answers.filter(a => a.sentiment).map(a => ({
+    author_name: a.author_name,
+    voteup_count: a.voteup_count,
+    label: a.sentiment.label,
+    positive_prob: a.sentiment.positive_prob,
+    neutral_prob: a.sentiment.neutral_prob,
+    negative_prob: a.sentiment.negative_prob,
+    comment_count: a.comment_count,
+    created_time: a.created_time,
+    content_cleaned: a.content_cleaned,
+    comments: a.comments || [],
+    id: a.id
+  }));
+
+  function sortRows() {
+    rows.sort((a, b) => {
+      let va = a[sortState.key], vb = b[sortState.key];
+      if (typeof va === 'string') return sortState.dir * va.localeCompare(vb, 'zh');
+      return sortState.dir * ((va || 0) - (vb || 0));
+    });
+  }
+
+  function renderRows() {
+    sortRows();
+    tbody.innerHTML = rows.map((r, i) => {
+      const dt = r.created_time ? new Date(r.created_time * 1000).toLocaleDateString('zh-CN') : '-';
+      const barColor = COLORS[r.label];
+      const barWidth = (r.positive_prob * 100).toFixed(0);
+      return `<tr class="expandable" data-idx="${i}">
+        <td>${escape_html(r.author_name)}</td>
+        <td>${r.voteup_count}</td>
+        <td><span class="badge ${r.label === 'positive' ? 'pos' : r.label === 'negative' ? 'neg' : 'neu'}">${escape_html(r.label)}</span></td>
+        <td style="color:${COLORS.positive}">${(r.positive_prob*100).toFixed(1)}%</td>
+        <td style="color:${COLORS.neutral}">${(r.neutral_prob*100).toFixed(1)}%</td>
+        <td style="color:${COLORS.negative}">${(r.negative_prob*100).toFixed(1)}%</td>
+        <td>${r.comment_count}</td>
+        <td>${escape_html(dt)}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  renderRows();
+
+  // Sort on header click
+  document.querySelectorAll('#answerTable th[data-key]').forEach(th => {
+    th.addEventListener('click', () => {
+      const key = th.dataset.key;
+      if (sortState.key === key) sortState.dir *= -1;
+      else { sortState.key = key; sortState.dir = -1; }
+      renderRows();
+    });
+  });
+
+  // Expand row on click
+  tbody.addEventListener('click', e => {
+    const tr = e.target.closest('tr.expandable');
+    if (!tr) return;
+    const idx = parseInt(tr.dataset.idx);
+    const r = rows[idx];
+    const existing = tr.nextElementSibling;
+    if (existing && existing.classList.contains('detail-row')) {
+      existing.remove();
+      return;
+    }
+    const commentsHtml = r.comments.slice(0, 10).map(c => {
+      const s = c.sentiment ? `<span class="badge ${c.sentiment.label === 'positive' ? 'pos' : c.sentiment.label === 'negative' ? 'neg' : 'neu'}" style="font-size:10px">${escape_html(c.sentiment.label)}</span>` : '';
+      return `<div class="comment-item"><b>${escape_html(c.author_name)}</b> ${s}: ${escape_html(c.content_cleaned || '(empty)')}</div>`;
+    }).join('');
+    const url = `https://www.zhihu.com/question/${encodeURIComponent(qid)}/answer/${encodeURIComponent(r.id)}`;
+    const detailTr = document.createElement('tr');
+    detailTr.className = 'detail-row';
+    detailTr.innerHTML = `<td colspan="8">
+      <div class="detail-content">${escape_html(r.content_cleaned || '(no content)')}</div>
+      <div class="detail-comments">${commentsHtml || '<span style="color:#ccc">No comments</span>'}</div>
+      <div style="margin-top:8px"><a href="${escape_html(url)}" target="_blank" rel="noopener noreferrer" style="color:#1976D2;font-size:12px">在知乎查看 View on Zhihu →</a></div>
+    </td>`;
+    tr.after(detailTr);
+  });
+}
+
+// --- Resize ---
+window.addEventListener('resize', () => charts.forEach(c => c.resize()));
+
+// --- Start ---
+init();
+</script>
+</body>
+</html>

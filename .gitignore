@@ -1,0 +1,8 @@
+/.claude
+/.vscode
+.DS_Store
+__pycache__/
+data/
+zhihu_cookies.tsv
+cookies.txt
+scripts/
