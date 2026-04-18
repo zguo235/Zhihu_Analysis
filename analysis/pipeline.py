@@ -1,6 +1,7 @@
 """End-to-end sentiment analysis pipeline for Zhihu data."""
 
 import json
+import math
 from dataclasses import asdict
 from pathlib import Path
 
@@ -118,7 +119,7 @@ def compute_summary(answers: list[dict],
     answer_dist = {"positive": 0, "negative": 0, "neutral": 0}
     # Unweighted
     answer_probs = []
-    # Weighted by voteup_count (use voteup + 1 so zero-vote answers still count)
+    # Weighted by log(voteup + 1), min weight = 1
     weighted_pos_sum = 0.0
     weight_total = 0.0
 
@@ -128,7 +129,7 @@ def compute_summary(answers: list[dict],
     for ans in answers:
         s = ans.get("sentiment")
         if s:
-            weight = ans.get("voteup_count", 0) + 1
+            weight = max(1.0, math.log(ans.get("voteup_count", 0) + 1))
             answer_dist[s["label"]] += 1
             answer_probs.append(s["positive_prob"])
             weighted_pos_sum += s["positive_prob"] * weight
